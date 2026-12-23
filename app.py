@@ -1,18 +1,85 @@
+import math
 import os
-import pickle
 
-import pandas as pd
 from flask import Flask, render_template_string, request
 
 app = Flask(__name__)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "Adaboost.pkl")
+FEATURES = [
+    "Age", "Gender", "ChestPainType", "RestingBP", "Cholesterol",
+    "FastingBS", "RestingECG", "MaxHR", "ExerciseAngina", "Oldpeak", "ST_Slope",
+]
 
-with open(MODEL_PATH, "rb") as f:
-    model = pickle.load(f)
+# AdaBoost ensemble exported from Adaboost.pkl: 50 weighted decision stumps.
+# Each tuple is (feature_index, threshold, class_if_<=, class_if_>, weight).
+STUMPS = [
+    (10, 1.5, 1, 0, 1.49909),
+    (2, 0.5, 1, 0, 0.983733),
+    (4, 42.5, 1, 0, 0.645004),
+    (1, 0.5, 0, 1, 0.680981),
+    (9, 1.65, 0, 1, 0.475649),
+    (0, 46.5, 0, 1, 0.435124),
+    (8, 0.5, 0, 1, 0.38431),
+    (5, 0.5, 0, 1, 0.325743),
+    (10, 0.5, 0, 1, 0.304239),
+    (9, 3.05, 0, 1, 0.171616),
+    (7, 180.5, 1, 0, 0.124891),
+    (9, 0.05, 1, 0, 0.226829),
+    (9, 3.05, 0, 1, 0.041748),
+    (7, 180.5, 1, 0, 0.12443),
+    (9, 3.05, 0, 1, 0.115507),
+    (6, 0.5, 1, 0, 0.152822),
+    (4, 156.5, 1, 1, 0.132797),
+    (4, 156.5, 1, 0, 0.173094),
+    (7, 180.5, 1, 0, 0.156795),
+    (0, 38.5, 1, 0, 0.123593),
+    (3, 132.5, 0, 1, 0.188715),
+    (7, 183.0, 1, 0, 0.123514),
+    (9, 0.75, 0, 1, 0.179408),
+    (0, 38.5, 1, 0, 0.119124),
+    (10, 0.5, 0, 1, 0.15209),
+    (4, 278.5, 0, 1, 0.18301),
+    (4, 343.0, 1, 0, 0.105244),
+    (7, 175.5, 0, 0, 0.05875),
+    (7, 175.5, 1, 0, 0.063338),
+    (9, 3.05, 0, 1, 0.108291),
+    (7, 95.5, 1, 1, 0.044396),
+    (7, 95.5, 1, 0, 0.059356),
+    (7, 154.5, 0, 1, 0.126677),
+    (7, 175.5, 1, 0, 0.17597),
+    (7, 109.5, 1, 0, 0.152139),
+    (0, 74.5, 1, 0, 0.114338),
+    (4, 393.5, 0, 0, 0.041234),
+    (4, 393.5, 1, 0, 0.040398),
+    (9, 3.05, 0, 1, 0.081274),
+    (7, 180.5, 1, 0, 0.072338),
+    (4, 191.0, 1, 0, 0.151485),
+    (6, 1.5, 1, 0, 0.159863),
+    (4, 393.5, 0, 0, 0.052982),
+    (4, 393.5, 1, 0, 0.037898),
+    (0, 35.5, 1, 0, 0.07745),
+    (7, 183.0, 1, 0, 0.060116),
+    (7, 183.0, 0, 0, 0.021812),
+    (7, 183.0, 1, 0, 0.021577),
+    (5, 0.5, 0, 1, 0.128054),
+    (4, 393.5, 1, 0, 0.093513),
+]
 
-FEATURES = list(model.feature_names_in_)
+
+def predict_probability(values):
+    """Return the probability of heart disease for one patient.
+
+    `values` must be a list of 11 floats in FEATURES order.
+    """
+    votes = 0.0
+    total_weight = 0.0
+    for feature, threshold, class_if_low, class_if_high, weight in STUMPS:
+        predicted = class_if_low if values[feature] <= threshold else class_if_high
+        votes += weight if predicted == 1 else -weight
+        total_weight += weight
+    score = 2 * votes / total_weight  # binary AdaBoost decision score
+    return 1 / (1 + math.exp(-score))
+
 
 FIELDS = [
     {"name": "Age", "label": "Age (years)", "type": "number", "min": 1, "max": 120, "step": "1"},
@@ -47,7 +114,7 @@ TEMPLATE = """
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Heart Disease Risk Predictor</title>
+  <title>Heart Risk Analyzer</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -117,6 +184,7 @@ TEMPLATE = """
       padding: 12px 16px;
       border-radius: 10px;
       margin-bottom: 20px;
+      word-break: break-word;
     }
     .result { margin-top: 28px; border-radius: 14px; padding: 24px; color: #fff; }
     .result.high { background: linear-gradient(135deg, #ef4444, #b91c1c); }
@@ -142,7 +210,7 @@ TEMPLATE = """
 <body>
   <div class="container">
     <div class="header">
-      <h1>Heart Disease Risk Predictor</h1>
+      <h1>Heart Risk Analyzer</h1>
       <p>Enter the patient's clinical details to estimate heart disease risk using an AdaBoost model.</p>
     </div>
 
@@ -195,7 +263,7 @@ TEMPLATE = """
       </p>
     </div>
 
-    <div class="footer">Powered by Flask and scikit-learn</div>
+    <div class="footer">Powered by Flask</div>
   </div>
 </body>
 </html>
@@ -211,26 +279,21 @@ def index():
     if request.method == "POST":
         values = request.form.to_dict()
         try:
-            data = {}
+            inputs = []
             for name in FEATURES:
                 raw = values.get(name, "").strip()
                 if raw == "":
                     raise ValueError(f"Please fill in: {FIELD_MAP[name]['label']}.")
                 try:
-                    data[name] = float(raw)
+                    inputs.append(float(raw))
                 except ValueError:
                     raise ValueError(f"'{FIELD_MAP[name]['label']}' must be a valid number.")
 
-            X = pd.DataFrame([data], columns=FEATURES)
-            prediction = int(model.predict(X)[0])
-            proba = model.predict_proba(X)[0]
-            disease_idx = list(model.classes_).index(1)
-            risk = round(float(proba[disease_idx]) * 100, 1)
-
+            risk = predict_probability(inputs)
             result = {
-                "at_risk": prediction == 1,
-                "risk": risk,
-                "safe": round(100 - risk, 1),
+                "at_risk": risk > 0.5,
+                "risk": round(risk * 100, 1),
+                "safe": round((1 - risk) * 100, 1),
             }
         except ValueError as exc:
             error = str(exc)
@@ -238,6 +301,11 @@ def index():
     return render_template_string(
         TEMPLATE, fields=FIELDS, values=values, result=result, error=error
     )
+
+
+@app.route("/health")
+def health():
+    return {"status": "ok"}, 200
 
 
 if __name__ == "__main__":
